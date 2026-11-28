@@ -14,6 +14,16 @@ import json
 import os
 import urllib.request
 
+import sys
+import time
+
+from extract import Extractor
+from forget import ForgetEngine
+from ingest import Ingestor
+from recall import Recall
+from store import Store
+from vec import Vectors
+
 BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
 API_KEY = os.environ.get("OPENAI_API_KEY", "")
 MODEL = os.environ.get("MODEL", "deepseek/deepseek-v4.1-flash")
@@ -39,13 +49,23 @@ def llm(messages, max_tokens: int = 500, temperature: float = 0.2) -> str:
 
 
 class MemorySystem:
-    def __init__(self) -> None:
+    def __init__(self, store: Store | None = None) -> None:
         # Set up your stores here. The process is reused across a whole run.
-        ...
+        self.store = store or Store(os.environ.get("MEMORY_DB", ":memory:"))
+        self._wire()
+
+    def _wire(self) -> None:
+        """Components around one store: ingest -> extract (update manager) | forget | recall."""
+        self.ingestor = Ingestor(self.store)
+        self.vec = Vectors(self.store)
+        self.forget = ForgetEngine(self.store, self.vec)
+        self.extractor = Extractor(self.store, self.ingestor, self.vec, self.forget)
+        self.recall = Recall(self.store, self.vec)
 
     def reset(self) -> None:
         """Wipe everything. Called once before a run starts."""
-        ...
+        self.store.reset()
+        self._wire()
 
     def add_message(self, message: dict) -> None:
         """ONE message arrives. Messages come one at a time, in time order.
@@ -62,7 +82,21 @@ class MemorySystem:
         The next call may be a question about this very message, so finish before returning.
         Budget: up to 2 model calls and 10,000 input tokens per message (using none is fine).
         """
-        ...
+        t0 = time.time()
+        try:
+            self.ingestor.add(message)  # raw log + structured events; deterministic, no model
+            row = self.store.db.execute("SELECT body FROM messages WHERE id=?", (message["id"],)).fetchone()
+            if row and row["body"]:
+                self.vec.add("message", message["id"], row["body"])
+            self.extractor.run(message["id"])  # <=1 model call (+1 if a forget request): facts, closes, forget
+        except Exception as e:  # a failed message must never take the service down
+            print(f"[add_message] {message.get('id')}: {type(e).__name__}: {e}", file=sys.stderr)
+            try:
+                self.store.db.rollback()
+            except Exception:
+                pass
+        if os.environ.get("VERBOSE"):
+            print(f"[add_message] {message.get('id')} {time.time() - t0:.1f}s", file=sys.stderr)
 
     def answer(self, question: str) -> dict:
         """Answer from what you remember. "Now" is the timestamp of the latest message.
@@ -73,7 +107,12 @@ class MemorySystem:
         actually used. If you don't know, say so: abstaining scores 0, a confident wrong
         answer scores -0.25.
         """
-        return {"answer": "", "evidence": [], "trace": []}
+        try:
+            return self.recall.answer(question)
+        except Exception as e:
+            print(f"[answer] {type(e).__name__}: {e}", file=sys.stderr)
+            return {"answer": "I don't have that information.", "evidence": [],
+                    "trace": [f"error: {type(e).__name__}: {e}"]}
 
     def act(self, request: str, world: dict) -> dict:
         """Carry out `request` using the mock world. "Now" is the latest message's timestamp.
