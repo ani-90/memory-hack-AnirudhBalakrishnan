@@ -1,7 +1,7 @@
 """Entity resolution + compact renderings of facts, shared by extraction, recall, forget and act."""
 from __future__ import annotations
 
-SELF_REFS = {"user", "me", "i", "myself", "self", "arjun's", "my"}
+SELF_REFS = {"user", "me", "i", "myself", "self", "my"}  # the user's own handles are learned from traffic (aliases)
 
 
 def find(store, ref: str) -> list[int]:
