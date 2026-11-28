@@ -190,7 +190,8 @@ class Ingestor:
     # ---- helpers --------------------------------------------------------------------------------------------------
     def _set(self, subj: int, pred: str, value, ctx: dict, entity_ref: int | None = None) -> int:
         return self.s.assert_fact(subj, pred, None if value is None else str(value), msg_id=ctx["mid"], ts=ctx["ts"],
-                                  object_entity_id=entity_ref, asserted_by=ctx["author"], source_kind=ctx["kind"])
+                                  object_entity_id=entity_ref, asserted_by=ctx["author"], source_kind=ctx["kind"],
+                                  derivation="structured")
 
     def _is_entity_pred(self, pred: str) -> bool:
         r = self.s.db.execute("SELECT value_kind FROM predicates WHERE name=?", (pred,)).fetchone()

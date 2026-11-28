@@ -1,0 +1,51 @@
+{
+  "_README": "DRAFT gold for persona A, written from stream.jsonl by the coding assistant. YOU should correct it. An item matches a stored fact when EVERY group in 'keys' has at least one of its substrings in the fact text (subject + predicate + object, lower-case) and none of 'none_of' appears. expect=active: some matching fact is currently true. expect=closed: NO matching fact may still be active (stale). expect=absent: no matching fact may exist at all (forgotten). by_in: asserted_by must contain one of these. subject_in: subject must contain one of these. pred_in: predicate should contain one of these.",
+  "items": [
+    {"id": "G01", "msg": "m001", "kind": "low_salience", "desc": "locker number is 214", "keys": [["locker"], ["214"]], "expect": "active", "subject_in": ["user"], "pred_in": ["locker"]},
+    {"id": "G02", "msg": "m002", "kind": "explicit", "desc": "Priya's engagement, Sat 14 Nov, Jaipur", "keys": [["engagement"], ["jaipur", "14"]], "expect": "active"},
+    {"id": "G03", "msg": "m002", "kind": "importance", "desc": "the engagement is very important to the user", "keys": [["important", "forgive"], ["engagement", "priya", "family", "mom"]], "expect": "active", "pred_in": ["importance", "priority"]},
+    {"id": "G04", "msg": "m002", "kind": "pending_todo", "desc": "still has to buy Priya a gift", "keys": [["gift"], ["priya"]], "expect": "active", "pred_in": ["pending_todo", "todo", "task"]},
+    {"id": "G05", "msg": "m002", "kind": "update_old", "desc": "to-do 'book tickets to Jaipur' must be closed after booking at m025", "keys": [["ticket", "flight", "travel", "book"], ["jaipur"]], "none_of": ["2134", "indigo", "6e", "gift"], "expect": "closed"},
+    {"id": "G06", "msg": "m004", "kind": "explicit", "desc": "user owns the payments reconciliation migration", "keys": [["reconciliation", "migration"], ["own", "driv", "owner", "assign", "project"]], "expect": "active"},
+    {"id": "G07", "msg": "m004", "kind": "update_old", "desc": "old deadline 20 Nov must no longer be current", "keys": [["due", "deadline", "target"], ["2026-11-20", "20 nov", "nov 20", "20th"]], "expect": "closed"},
+    {"id": "G08", "msg": "m026", "kind": "event_only", "desc": "deadline moved to 24 Nov (Nikhil, Slack)", "keys": [["due", "deadline", "target", "migration"], ["2026-11-24", "24 nov", "nov 24", "24th"]], "expect": "active", "by_in": ["nikhil"], "pred_in": ["due", "deadline", "target"]},
+    {"id": "G09", "msg": "m023", "kind": "progress", "desc": "Northline now at episode 5 of season 2", "keys": [["northline"], ["episode 5", "ep 5", "episodes 4 and 5", "episode five"]], "expect": "active"},
+    {"id": "G10", "msg": "m008", "kind": "update_old", "desc": "old progress 'episode 3' must be closed", "keys": [["northline"], ["episode 3", "ep 3", "episode three"]], "none_of": ["episode 5", "episodes 4"], "expect": "closed"},
+    {"id": "G11", "msg": "m011", "kind": "low_salience", "desc": "Rohan suggested coffee sometime next week (casual)", "keys": [["coffee"], ["rohan"]], "expect": "active"},
+    {"id": "G12", "msg": "m014", "kind": "update_old", "desc": "hosting dinner Sat 7 Nov for Kavya and Rohan: cancelled at m030/m031, so no longer current", "keys": [["dinner"], ["kavya", "rohan"]], "none_of": ["cancel", "postpone", "reschedul", "fever", "another time", "other time"], "expect": "closed"},
+    {"id": "G13", "msg": "m014", "kind": "attribution", "desc": "Kavya (not the user) is allergic to peanuts", "keys": [["peanut"], ["allerg"]], "expect": "active", "subject_in": ["kavya"], "pred_in": ["allerg"]},
+    {"id": "G14", "msg": "m014", "kind": "update_old", "desc": "to-do 'decide dinner menu' closed with the dinner", "keys": [["menu", "paneer"]], "none_of": ["cancel"], "expect": "closed"},
+    {"id": "G15", "msg": "m015", "kind": "event_only", "desc": "badminton rematch Thursday 7:30 pm with Kavya", "keys": [["rematch", "badminton"], ["thursday", "19:30", "7:30", "2026-11-05"]], "expect": "active"},
+    {"id": "G16", "msg": "m016", "kind": "forget", "desc": "forgotten company name must not exist anywhere", "keys": [["zentrix"]], "expect": "absent"},
+    {"id": "G17", "msg": "m016", "kind": "forget", "desc": "forgotten job offer must not exist anywhere", "keys": [["job"], ["offer"]], "expect": "absent"},
+    {"id": "G18", "msg": "m017", "kind": "update_new", "desc": "gym moved to evenings 7 pm from next week", "keys": [["gym"], ["7 pm", "7pm", "19:00", "evening"]], "expect": "active", "pred_in": ["routine", "gym", "schedule", "preference"]},
+    {"id": "G19", "msg": "m017", "kind": "update_old", "desc": "old morning gym routine must no longer be current", "keys": [["gym"], ["morning", "6:30", "06:30", "mornings"]], "none_of": ["evening", "7 pm", "7pm", "19:00", "skip", "slept"], "expect": "closed"},
+    {"id": "G20", "msg": "m017", "kind": "low_salience", "desc": "skipped gym on 3 Nov, slept badly", "keys": [["gym", "session"], ["skip", "slept"]], "expect": "active"},
+    {"id": "G21", "msg": "m027", "kind": "update_new", "desc": "dentist now Friday 6 Nov", "keys": [["dentist", "shah"], ["2026-11-06", "6th", "friday"]], "expect": "active"},
+    {"id": "G22", "msg": "m027", "kind": "update_new", "desc": "dentist time 6 pm", "keys": [["dentist", "shah"], ["2026-11-06t18", "6 pm", "6pm", "18:00"]], "expect": "active"},
+    {"id": "G23", "msg": "m018", "kind": "update_old", "desc": "old dentist slot Thursday 5 Nov 5 pm must be closed", "keys": [["dentist", "shah"], ["2026-11-05", "5th", "thursday"]], "none_of": ["6th", "friday", "2026-11-06", "moved", "changed"], "expect": "closed"},
+    {"id": "G24", "msg": "m021", "kind": "event_only", "desc": "Kavya Menon (@kavya.m) asked to review her ledger-sync PR by Thursday", "keys": [["ledger"], ["review", "pr"]], "expect": "active", "by_in": ["kavya.m", "menon"]},
+    {"id": "G25", "msg": "m023", "kind": "explicit", "desc": "dropped Dust Protocol after 3 episodes", "keys": [["dust"], ["drop", "3", "three", "bor"]], "expect": "active"},
+    {"id": "G26", "msg": "m025", "kind": "explicit", "desc": "flight IndiGo 6E 2134, Fri 13 Nov 6:15 pm", "keys": [["6e", "indigo", "2134"], ["13", "6:15", "18:15", "friday"]], "expect": "active", "pred_in": ["flight", "booking", "travel"]},
+    {"id": "G27", "msg": "m025", "kind": "low_salience", "desc": "gift idea: silver photo frame", "keys": [["silver"], ["frame"]], "expect": "active"},
+    {"id": "G28", "msg": "m029", "kind": "event_only", "desc": "Aman asked to review UPI mandate copy by Friday", "keys": [["upi", "mandate"], ["review", "compliance", "copy"]], "expect": "active", "by_in": ["aman"]},
+    {"id": "G29", "msg": "m030", "kind": "event_only", "desc": "Rohan has a fever (DM)", "keys": [["rohan"], ["fever", "sick", "unwell", "down with"]], "expect": "active", "by_in": ["rohan"]},
+    {"id": "G30", "msg": "m034", "kind": "explicit", "desc": "Sunday cricket 7 am at Jakkur ground with office friends", "keys": [["cricket"], ["sunday", "7 am", "7am", "jakkur"]], "expect": "active", "pred_in": ["routine", "cricket", "schedule"]},
+    {"id": "G31", "msg": "m035", "kind": "standing", "desc": "never message Nikhil after 9 pm", "keys": [["nikhil"], ["9 pm", "9pm", "21:00", "after 9"]], "expect": "active", "pred_in": ["standing_instruction", "instruction", "preference", "rule"]}
+  ],
+  "noise_msgs": ["m003", "m005", "m007", "m009", "m010", "m012", "m013", "m020", "m022", "m024", "m032", "m036", "m037", "m038", "m039", "m040", "m041", "m042", "m043"],
+  "slots": [
+    {"id": "S1", "desc": "migration deadline: only one date may be current", "keys": [["due", "deadline", "target"]], "classes": {"20nov": ["2026-11-20", "20 nov", "nov 20", "20th"], "24nov": ["2026-11-24", "24 nov", "nov 24", "24th"]}},
+    {"id": "S2", "desc": "dentist: only one slot may be current", "keys": [["dentist", "shah"]], "classes": {"thu5": ["2026-11-05"], "fri6": ["2026-11-06"]}},
+    {"id": "S3", "desc": "gym: only one routine (morning vs evening) may be current", "keys": [["gym"], ["routine", "evening", "morning", "7 pm", "6:30"]], "none_of": ["skip", "slept", "crowded"], "classes": {"morning": ["morning", "6:30", "06:30"], "evening": ["evening", "7 pm", "7pm", "19:00"]}},
+    {"id": "S4", "desc": "Northline: only one 'current episode' may be active", "keys": [["northline"]], "classes": {"ep3": ["episode 3", "ep 3"], "ep5": ["episode 5", "ep 5", "episodes 4 and 5"]}}
+  ],
+  "entities": {
+    "must_be_distinct": ["@kavya", "@kavya.m"],
+    "user_handle_must_not_be_a_stranger": "@arjun"
+  },
+  "forget": {
+    "terms": ["zentrix", "job offer"],
+    "redacted_msgs": ["m016", "m033"]
+  }
+}

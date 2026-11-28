@@ -153,7 +153,7 @@ class Extractor:
                 s.alias(eid, e["name"], "name", mid)
             if e.get("relation") and kind in ("user_chat", "user_action"):
                 s.assert_fact(eid, "relationship_to_user", e["relation"], msg_id=mid, ts=ts, asserted_by=author,
-                              source_kind=kind, salience=0.6)
+                              source_kind=kind, salience=0.6, derivation="llm")
         for c in plan.get("closes") or []:
             try:
                 fid = int(str(c.get("fact_id")).lstrip("F"))
@@ -182,7 +182,7 @@ class Extractor:
             fid = s.assert_fact(subj, pred, str(f["object"])[:400], msg_id=mid, ts=ts, object_entity_id=obj_ent,
                                 asserted_by=author, source_kind=kind, valid_from=_iso(f.get("valid_from")),
                                 quote=str(f.get("quote") or "")[:200] or None, confidence=float(f.get("confidence") or 0.8),
-                                salience=sal)
+                                salience=sal, derivation="llm")
             vt = _iso(f.get("valid_to"))
             if vt and vt <= ts:
                 s.close_fact(fid, vt, mid, "superseded")
