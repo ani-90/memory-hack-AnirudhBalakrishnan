@@ -13,6 +13,12 @@ docker compose up --build       # serves the SPEC.md API on http://localhost:800
 The image builds the embedding model in (`build.sh`, runs once with internet); at runtime nothing but the model gateway
 and the mock world is contacted. Local, no Docker: `pip install -r requirements.txt && python server.py`.
 
+Live demo (type real input, watch it remember, update and forget):
+
+```bash
+python demo.py                  # then:  My locker number is 214  /  ? What is my locker number?  /  e @rohan: down with fever
+```
+
 Evaluate against the practice persona (needs the service running):
 
 ```bash
