@@ -138,8 +138,14 @@ class Extractor:
                 f"KNOWN PEOPLE:\n" + "\n".join(E.roster(s, 25) or ["(none yet)"]) + "\n"
                 f"KNOWN PREDICATES: " + ", ".join(r["name"] for r in s.db.execute(
                     "SELECT name FROM predicates ORDER BY name LIMIT 70")) + "\n"
-                f"RELATED FACTS (current):\n" + "\n".join(E.fact_line(s, f, False) for f in related or []) + "\n"
-                f"<message id={row['id']}>\n{text[:6500]}\n</message>")
+                f"RELATED FACTS (current):\n" + "\n".join(E.fact_line(s, f, False) for f in related or []) + "\n")
+        # the gateway refuses a call over 8,000 input tokens and counts every non-ASCII character as a token: cut the
+        # message to what fits (a long Hinglish/emoji message must not make the whole extraction fail)
+        room = 7200 - llm.est_tokens(SYSTEM) - llm.est_tokens(user) - 30
+        body = text[:6500]
+        while body and llm.est_tokens(body) > room:
+            body = body[: int(len(body) * 0.85)]
+        user += f"<message id={row['id']}>\n{body}\n</message>"
         try:
             plan, used = llm.ask_json(SYSTEM, user, max_tokens=900, temperature=0.0)
         except llm.LLMError as e:

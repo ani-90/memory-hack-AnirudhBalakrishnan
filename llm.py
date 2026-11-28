@@ -44,8 +44,8 @@ def chat(messages: list[dict], *, max_tokens: int = 600, temperature: float = 0.
     data = json.dumps(body).encode()
     last: Exception | None = None
     t0 = time.time()
-    for attempt in range(2):
-        if attempt and time.time() - t0 > 8:  # a slow first try leaves no room for a second inside the 30 s limit
+    for attempt in range(3):
+        if attempt and time.time() - t0 > 14:  # leave room inside the 30 s per-message limit
             break
         req = urllib.request.Request(f"{BASE_URL}/chat/completions", data=data, method="POST",
                                      headers={"Content-Type": "application/json", "Authorization": f"Bearer {API_KEY}"})
@@ -59,7 +59,7 @@ def chat(messages: list[dict], *, max_tokens: int = 600, temperature: float = 0.
             last = LLMError(f"HTTP {e.code}: {detail}")
         except Exception as e:  # network blips, timeouts
             last = e
-        time.sleep(0.8)
+        time.sleep(1.0 + attempt)  # transient network / 5xx / timeout: back off and try again
     raise LLMError(str(last))
 
 

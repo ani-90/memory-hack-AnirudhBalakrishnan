@@ -63,6 +63,7 @@ class MemorySystem:
         self.extractor = Extractor(self.store, self.ingestor, self.vec, self.forget)
         self.recall = Recall(self.store, self.vec)
         self.agent = ActAgent(self.store, self.recall)
+        self._retried: set[str] = set()
 
     def reset(self) -> None:
         """Wipe everything. Called once before a run starts."""
@@ -86,6 +87,14 @@ class MemorySystem:
         """
         t0 = time.time()
         try:
+            # if the extraction of the message just before this one failed (a network blip), retry it NOW, before this
+            # message, so facts are still applied in chronological order; at most once per message
+            prev = self.store.db.execute("SELECT id FROM messages WHERE extract_state='failed' ORDER BY seq DESC LIMIT 1").fetchone()
+            last_two = [r["id"] for r in self.store.db.execute("SELECT id FROM messages ORDER BY seq DESC LIMIT 1")]
+            if prev and prev["id"] in last_two and prev["id"] not in self._retried:
+                self._retried.add(prev["id"])
+                self.store.db.execute("UPDATE messages SET extract_state='pending' WHERE id=?", (prev["id"],))
+                self.extractor.run(prev["id"])
             self.ingestor.add(message)  # raw log + structured events; deterministic, no model
             row = self.store.db.execute("SELECT body FROM messages WHERE id=?", (message["id"],)).fetchone()
             if row and row["body"]:

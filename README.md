@@ -1,7 +1,7 @@
 # Submission: provenance-aware memory with dependency-aware forgetting
 
 Track: **Recall & Forget** (the system implements all four abilities: remember, update, recall/forget, act).
-Design write-up: [MEMORY.md](MEMORY.md). Coding sessions: [prompt_history/](prompt_history/).
+Design write-up: [MEMORY.md](MEMORY.md), diagrams: [ARCHITECTURE.md](ARCHITECTURE.md). Coding sessions: [prompt_history/](prompt_history/).
 
 ## Run it
 

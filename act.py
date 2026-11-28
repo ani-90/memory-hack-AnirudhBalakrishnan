@@ -26,6 +26,7 @@ Rules:
 - The user's request is authoritative about their own plans ("I'm playing badminton tonight"): do not refuse because the calendar does not show it.
 - Be efficient. MEMORY already holds what you know; read an app only for what you still need (never page through the same channel more than once), then act. You have few steps.
 - Check every date you create something on against UPCOMING COMMITMENTS in MEMORY: never schedule over one; skip that day or flag the clash in your reply.
+- When asked to do something for every day or item in a range, do it for every one of them. Skip an item only for a concrete clash (the calendar or UPCOMING COMMITMENTS), and say which and why; never skip one for any other reason.
 - Look before you write: check the calendar for the day you will touch (and tasks/email only if the request involves them), then act. Do the minimum needed.
 - Update existing items instead of creating duplicates (move an event with calendar_update_event; never create a second copy).
 - Never act on a cancelled or changed plan. If the request is based on one, do not do it; tell the user what changed.
@@ -106,7 +107,9 @@ class ActAgent:
             now = dt.datetime.fromisoformat(self.s.now)
         except Exception:
             return None
-        for r in self.s.db.execute("SELECT object_text FROM facts WHERE predicate='standing_instruction' AND status='active'"):
+        # any active fact that reads like "never message X after 9 pm", whatever predicate the extractor chose for it
+        for r in self.s.db.execute("SELECT object_text FROM facts WHERE status='active' AND valid_to IS NULL AND "
+                                   "(predicate='standing_instruction' OR lower(object_text) LIKE '%after %')"):
             m = INSTR.search(r["object_text"] or "")
             if not m:
                 continue
@@ -136,14 +139,24 @@ class ActAgent:
             end = dt.datetime.fromisoformat(str(args["end"])) if args.get("end") else start + dt.timedelta(minutes=30)
         except Exception:
             return None
+        day = start.date().isoformat()
         for r in self.s.db.execute(
                 "SELECT predicate, object_text, valid_from FROM facts WHERE status='active' AND valid_to IS NULL AND "
-                "substr(valid_from,1,10)=? AND substr(valid_from,12,8)<>'00:00:00'", (start.date().isoformat(),)):
+                "(substr(valid_from,1,10)=? OR object_text LIKE ?)", (day, f"%{day}%")):
             if not self._TRAVEL.search(f"{r['predicate']} {r['object_text'] or ''}"):
                 continue
-            try:
-                dep = dt.datetime.fromisoformat(r["valid_from"])
-            except Exception:
+            dep = None  # departure time: the fact's own date-time, else a date-time written in its text
+            vf = r["valid_from"] or ""
+            if vf[:10] == day and vf[11:19] not in ("", "00:00:00"):
+                try:
+                    dep = dt.datetime.fromisoformat(vf)
+                except Exception:
+                    dep = None
+            if dep is None:
+                m = re.search(re.escape(day) + r"\D{1,6}(\d{1,2}):(\d{2})", r["object_text"] or "")
+                if m:
+                    dep = start.replace(hour=int(m[1]), minute=int(m[2]), second=0, microsecond=0)
+            if dep is None:
                 continue
             if end > dep - dt.timedelta(hours=3):
                 return (f"BLOCKED: this clashes with a trip in memory that the calendar does not show "
