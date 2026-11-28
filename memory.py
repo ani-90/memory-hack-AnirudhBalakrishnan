@@ -17,6 +17,7 @@ import urllib.request
 import sys
 import time
 
+from act import ActAgent
 from extract import Extractor
 from forget import ForgetEngine
 from ingest import Ingestor
@@ -61,6 +62,7 @@ class MemorySystem:
         self.forget = ForgetEngine(self.store, self.vec)
         self.extractor = Extractor(self.store, self.ingestor, self.vec, self.forget)
         self.recall = Recall(self.store, self.vec)
+        self.agent = ActAgent(self.store, self.recall)
 
     def reset(self) -> None:
         """Wipe everything. Called once before a run starts."""
@@ -125,4 +127,8 @@ class MemorySystem:
 
         Return {"reply": str, "trace": [...]}.
         """
-        return {"reply": "", "trace": []}
+        try:
+            return self.agent.run(request, world)
+        except Exception as e:  # a crashed job must still return a clear reply
+            print(f"[act] {type(e).__name__}: {e}", file=sys.stderr)
+            return {"reply": "I ran into a problem and did not complete this request.", "trace": [f"error: {type(e).__name__}: {e}"]}

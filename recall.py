@@ -141,25 +141,25 @@ class Recall:
                 add_fact(r["id"], small)
         if now:
             horizon = (dt.datetime.fromisoformat(now) + dt.timedelta(days=21)).isoformat()
+            # upcoming = anything still true whose own date falls in the next 21 days (flights, plans, events, deadlines),
+            # whatever predicate the extractor chose; not only calendar start_time facts
             for r in db.execute(
-                    "SELECT f.id FROM facts f WHERE f.predicate='start_time' AND f.status='active' AND f.object_text>=? "
-                    "AND f.object_text<=? AND NOT EXISTS (SELECT 1 FROM facts c WHERE c.subject_id=f.subject_id AND "
-                    "c.predicate='status' AND c.status='active' AND c.object_text='cancelled') ORDER BY f.object_text LIMIT 8",
+                    "SELECT f.id FROM facts f WHERE f.status='active' AND f.valid_to IS NULL AND substr(f.valid_from,1,16)>=? "
+                    "AND substr(f.valid_from,1,16)<=? AND f.predicate NOT IN ('recipient','sender','folder','label','subject') "
+                    "AND NOT EXISTS (SELECT 1 FROM facts c WHERE c.subject_id=f.subject_id AND c.predicate='status' AND "
+                    "c.status='active' AND c.object_text='cancelled') ORDER BY f.valid_from LIMIT 10",
                     (now[:16], horizon[:16])):
                 add_fact(r["id"], small)
         for r in db.execute("SELECT id FROM facts WHERE status='retracted' ORDER BY valid_to DESC LIMIT 6"):
             add_fact(r["id"], small / 2)
 
-    # ---- the question ---------------------------------------------------------------------------------------------
-    def answer(self, question: str) -> dict:
-        s = self.s
+    # ---- question -> the context that will be sent to the answering model --------------------------------------
+    def build_context(self, question: str) -> dict:
+        """Planner call + retrieval + token budgeting. Everything up to (not including) the answering call; the layer-2
+        evaluation scores exactly this output."""
+        s, now = self.s, self.s.now
         trace: list[str] = []
-        if not s.now or s.db.execute("SELECT COUNT(*) FROM messages WHERE redacted=0").fetchone()[0] == 0:
-            return {"answer": ABSTAIN, "evidence": [], "trace": ["no memories yet"]}
-        now = s.now
-        # call 1: query understanding
-        plan = None
-        used1 = 0
+        plan, used1 = None, 0
         user1 = (f"NOW: {now} ({_dow(now)})\nKNOWN PEOPLE:\n" + "\n".join(E.roster(s, 25)) +
                  "\nKNOWN PREDICATES: " + ", ".join(r["name"] for r in s.db.execute("SELECT name FROM predicates ORDER BY name LIMIT 60")) +
                  f"\nQUESTION: {question}")
@@ -168,7 +168,6 @@ class Recall:
         except llm.LLMError as e:
             trace.append(f"planner failed: {e}")
         trace.append(f"plan: {plan}")
-        # retrieval
         ranked = self.retrieve(question, plan)
         base = llm.est_tokens(ANSWER_SYSTEM) + llm.est_tokens(question) + 80
         budget = max(600, TOTAL_BUDGET - used1 - base)
@@ -180,9 +179,22 @@ class Recall:
             ctx.append(line)
             keys.append(k)
             spent += t
-        trace.append(f"retrieved {len(ranked)} candidates, sent {len(ctx)} ({spent} est. tokens)")
         self.last = {"plan": plan, "planner_tokens": used1, "context": list(ctx), "context_tokens": spent,
                      "dropped_for_budget": [k for _, k, _ in ranked if k not in keys][:15]}
+        return {"plan": plan, "planner_failed": plan is None, "used1": used1, "ranked": ranked, "ctx": ctx, "keys": keys,
+                "spent": spent, "trace": trace}
+
+    # ---- the question ---------------------------------------------------------------------------------------------
+    def answer(self, question: str) -> dict:
+        s = self.s
+        trace: list[str] = []
+        if not s.now or s.db.execute("SELECT COUNT(*) FROM messages WHERE redacted=0").fetchone()[0] == 0:
+            return {"answer": ABSTAIN, "evidence": [], "trace": ["no memories yet"]}
+        now = s.now
+        c = self.build_context(question)  # call 1 (planner) + retrieval
+        ranked, ctx, keys, spent = c["ranked"], c["ctx"], c["keys"], c["spent"]
+        trace.extend(c["trace"])
+        trace.append(f"retrieved {len(ranked)} candidates, sent {len(ctx)} ({spent} est. tokens)")
         if not ctx:
             return {"answer": ABSTAIN, "evidence": [], "trace": trace}
         user2 = f"NOW: {now} ({_dow(now)})\nMEMORY:\n" + "\n".join(ctx) + f"\n\nQUESTION: {question}"
@@ -226,11 +238,26 @@ class Recall:
         plan = {"entities": [n for n in names if len(n) > 2 and E.find(s, n)], "keywords": policy.keywords(request, 10),
                 "time": "current"}
         ranked = self.retrieve(request, plan)
+        # commitments in the next 21 days come first and always: scheduling must never clash with something that only
+        # memory knows (a flight mentioned in chat), even when the request's own words do not match it
+        up_lines, up_keys = [], set()
+        if s.now:
+            horizon = (dt.datetime.fromisoformat(s.now) + dt.timedelta(days=21)).isoformat()
+            for f in s.db.execute(
+                    "SELECT * FROM facts f WHERE f.status='active' AND f.valid_to IS NULL AND substr(f.valid_from,1,16)>=? "
+                    "AND substr(f.valid_from,1,16)<=? AND f.predicate NOT IN ('recipient','sender','folder','label','subject') "
+                    "AND NOT EXISTS (SELECT 1 FROM facts c WHERE c.subject_id=f.subject_id AND c.predicate='status' AND "
+                    "c.status='active' AND c.object_text='cancelled') ORDER BY f.valid_from LIMIT 10",
+                    (s.now[:16], horizon[:16])).fetchall():
+                up_lines.append(E.fact_line(s, f))
+                up_keys.add(f"F{f['id']}")
         out, spent = [], 0
         for sc, k, line in ranked:
             t = llm.est_tokens(line) + 2
-            if spent + t > budget:
+            if k in up_keys or spent + t > budget:
                 continue
             out.append(line)
             spent += t
-        return "\n".join(out) if out else "(nothing relevant stored)"
+        head = ("UPCOMING COMMITMENTS (next 21 days; the calendar may NOT show these - never schedule over them):\n"
+                + "\n".join(up_lines) + "\n\nRELEVANT MEMORY:\n") if up_lines else ""
+        return head + ("\n".join(out) if out else "(nothing else relevant stored)")

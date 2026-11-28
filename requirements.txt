@@ -1,3 +1,4 @@
-# The starter uses only the standard library. Add what you need, e.g.:
-# sentence-transformers
-# numpy
+# Runtime dependencies. Everything else is the Python standard library (sqlite3 with FTS5, urllib, json, ...).
+# fastembed: local ONNX embedding model (bge-small-en-v1.5), downloaded at image build time by build.sh.
+fastembed>=0.9.1,<0.10
+numpy>=1.26,<3

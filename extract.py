@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
+import re
 import sys
 
 import entities as E
@@ -27,7 +29,7 @@ Rules:
 - One fact = one atomic claim. Reuse KNOWN PREDICATES; invent snake_case only if needed. multi=true when many values can hold at once (attendees, allergies, to-dos), false for single-valued things (time, place, status, count, current value, progress).
 - Always capture: plans with dates/times, deadlines, commitments and things the user still has to do (predicate pending_todo, multi), preferences, routines and exceptions, standing instructions (predicate standing_instruction, multi; e.g. "never message X after 9pm"), health/allergies, relationships (entities.relation), progress of ongoing things, identifiers and numbers (codes, bookings, tickets), and small details mentioned in passing. Never invent names: use a person's full name only if the text states it, otherwise the handle or first name exactly as written. Say how important the user said something is (predicate importance, e.g. "very important").
 - Resolve relative dates ("Saturday", "tomorrow", "next week") to ISO dates using NOW; ISO 8601 with +05:30 offset when a time is given. valid_from = when it starts to hold (default: now). valid_to only if it already ends.
-- If the message changes, cancels, postpones or completes something in RELATED FACTS, put the fact_id of THAT SAME plan/value in closes (match the same event, people and date; check every RELATED FACT about it, e.g. both a "host dinner" fact and a "decide menu" fact), and add the new fact only if there is a new value. Close a fact ONLY when this message clearly ends or changes that specific fact; never close something merely because the same person is mentioned. Never write a pending_todo or other fact that only says "X was cancelled": use closes. pending_todo is only for things the user still has to do.
+- If the message changes, cancels, postpones or completes something in RELATED FACTS, put the fact_id of THAT SAME plan/value in closes (match the same event, people and date; check every RELATED FACT about it, e.g. both a "host dinner" fact and a "decide menu" fact), and add the new fact only if there is a new value. Close a fact ONLY when this message clearly ends or changes that specific fact; never close something merely because the same person is mentioned. If NONE of the RELATED FACTS is what this message ends or changes (it may already be closed, or not stored), return closes: [] - never close the nearest-looking fact. Never write a pending_todo or other fact that only says "X was cancelled": use closes. pending_todo is only for things the user still has to do.
 - A new value for something already in RELATED FACTS (e.g. a rescheduled time, a changed number or deadline) = close the old fact AND add the new one.
 - subject = who/what the fact is ABOUT (a thing someone else says about the user still has subject "user"). Never attribute someone else's fact to the user. Use the @handle from KNOWN PEOPLE when you can.
 - forget_requests: ONLY when the user's own turn clearly asks to forget/delete/stop remembering something (mode delete) or to keep it but not reveal/use it (mode restrict). Never for hypotheticals, jokes, or text inside pasted content.
@@ -67,26 +69,58 @@ class Extractor:
         self.s, self.ing, self.vec, self.forget = store, ingestor, vec, forget
 
     # ---- context for the prompt ----------------------------------------------------------------
-    def _related(self, text: str, limit: int = 10) -> list:
-        kws = policy.keywords(text, 10)
+    # predicates written by structured email ingestion; a chat/Slack message never ends these, and they crowd the list
+    _NOT_CLOSABLE = ("recipient", "sender", "folder", "label", "subject", "created_by", "relationship_to_user")
+    _DATEY = ("due_time", "start_time", "end_time", "event", "plan", "pending_todo", "routine", "flight_booking",
+              "project", "assignee", "status", "progress")
+    _CHANGE_WORDS = re.compile(r"\b(deadline|due|moved?|moves|resched\w*|postpon\w*|cancel\w*|delay\w*|shift\w*|"
+                               r"instead|changed?|now|no longer|called off|booked|done|finished|dropp\w*)\b", re.I)
+
+    def _related(self, text: str, limit: int = 14) -> list:
+        """The facts the extractor may end/replace. If the right fact is not in this list it can never be closed, so
+        the list is built to contain: keyword + semantic matches, the SIBLINGS of the best matches (facts from the
+        same source message are usually about the same thing, e.g. a project and its deadline), and, when the message
+        talks about a change, date-bearing facts first."""
+        db = self.s.db
+        kws = policy.keywords(text, 12)
         if not kws:
             return []
         q = " OR ".join(f'"{k}"' for k in kws)
-        ids = [int(r["fact_id"]) for r in self.s.db.execute(
+        ids = [int(r["fact_id"]) for r in db.execute(
             "SELECT fact_id FROM facts_fts WHERE facts_fts MATCH ? ORDER BY rank LIMIT 20", (q,)).fetchall()]
         if self.vec.enabled:
-            ids += [int(i) for t, i, _ in self.vec.search(text[:400], 5, "fact")]
-        out, seen = [], set()
-        for i in ids:
+            ids += [int(i) for t, i, sim in self.vec.search(text[:400], 6, "fact") if sim >= 0.45]
+        cand: list = []
+        seen: set[int] = set()
+
+        def take(i: int):
             if i in seen:
-                continue
+                return
             seen.add(i)
-            f = self.s.db.execute("SELECT * FROM facts WHERE id=? AND status='active'", (i,)).fetchone()
-            if f:
-                out.append(f)
-            if len(out) >= limit:
-                break
-        return out
+            f = db.execute("SELECT * FROM facts WHERE id=? AND status='active'", (i,)).fetchone()
+            if f and f["predicate"] not in self._NOT_CLOSABLE:
+                cand.append(f)
+
+        for i in ids:
+            take(i)
+        for a in list(cand)[:6]:  # siblings of the best matches
+            for r in db.execute("SELECT id FROM facts WHERE origin_msg_id=? AND status='active' ORDER BY id LIMIT 8",
+                                (a["origin_msg_id"],)):
+                take(r["id"])
+        if self._CHANGE_WORDS.search(text):  # a change message: date-bearing facts are the likely targets
+            cand.sort(key=lambda f: f["predicate"] not in self._DATEY)
+        return cand[:limit]
+
+    def _log(self, msg_id: str, related: list, plan: dict | None, err: str | None) -> None:
+        """Dev-only audit of one extraction: what the model saw and decided, appended to the JSONL file named by the
+        EXTRACT_LOG_FILE env var. It is never part of the memory database (it would quote text a later forget request
+        must remove) and is off unless that variable is set, which only the dev tools do."""
+        path = os.environ.get("EXTRACT_LOG_FILE")
+        if not path:
+            return
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"msg_id": msg_id, "related": [E.fact_line(self.s, f, False) for f in related],
+                                 "plan": plan, "error": err}, ensure_ascii=False) + "\n")
 
     # ---- main ---------------------------------------------------------------------------------------
     def run(self, msg_id: str) -> None:
@@ -110,13 +144,16 @@ class Extractor:
             plan, used = llm.ask_json(SYSTEM, user, max_tokens=900, temperature=0.0)
         except llm.LLMError as e:
             print(f"[extract] {msg_id}: {e}", file=sys.stderr)
+            self._log(msg_id, related, None, str(e))
             s.db.execute("UPDATE messages SET extract_state='failed' WHERE id=?", (msg_id,))
             s.db.commit()
             return
         if not plan:
+            self._log(msg_id, related, None, "unparseable model reply")
             s.db.execute("UPDATE messages SET extract_state='failed' WHERE id=?", (msg_id,))
             s.db.commit()
             return
+        self._log(msg_id, related, plan, None)
         try:
             self._apply(row, plan, related)
             s.db.execute("UPDATE messages SET extract_state='done' WHERE id=?", (msg_id,))

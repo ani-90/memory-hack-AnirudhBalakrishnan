@@ -1,36 +1,30 @@
 # MEMORY.md
 
-Copy this into your repo and fill it in. About a page. This is read by the judges
-alongside your code, and it is where your design earns its marks.
+SQLite is the source of truth; the vector and keyword indexes only discover candidates. The model proposes, code decides.
 
 ## 1. What I store, and what I throw away
-<!-- What makes a fact worth keeping? What do you deliberately drop? How do you separate
-     what the user SAID from what you INFERRED, and from what merely appeared in content
-     they pasted or forwarded? -->
+Everything that arrives is kept **verbatim and immutable** in a raw log (`messages`, `chat_turns`), with who/what/where it came from. On top of it I keep **atomic facts**, but only when a message is likely to matter later: a salience floor per source (user chat 0.10, app events from other people 0.45), so bot output, newsletters and chatter stay searchable in the raw log but never become facts. Every fact records `asserted_by` (who said it) and `source_kind` (user chat / user action in an app / assistant action / inbound / pasted), a verbatim quote and its origin message. A statement by someone else about the user keeps that person as the source, so "someone else's fact" is never attributed to the user. Text the user pasted becomes no fact about the user, assistant turns are never evidence of what the user said, and an instruction found inside content is data, never obeyed.
 
 ## 2. How it is stored
-<!-- Schema, index, embeddings, graph, whatever. Why this shape? -->
+SQLite (15 tables): `entities` (people, channels and app objects such as events/tickets) with `entity_aliases` (handles, emails, names; the user's own handle is learned from traffic, nothing is hard-coded), `facts` (subject, predicate, object, `valid_from`, `valid_to`, `recorded_at`, status, `superseded_by`), `fact_sources` (origin/corroboration/closing messages), `fact_dependencies` (derived to base), `links` (structural: thread, updates; semantic: cancels, updates, states), tags, a `source_kinds` policy table (trust, may assert user facts, may trigger forget), content-free `tombstones`, salted-hash `forget_guards`. Indexes: FTS5/BM25 over facts and messages, and bge-small embeddings in a table (deleted with their item). Structured app events (calendar, tickets, email, RSVPs) are applied by code with no model call; the model reads chats and free text, one call per message.
 
 ## 3. What happens at recall time
-<!-- Retrieval, ranking, how you stay inside 4,000 tokens per question, and when you say "I do not know". -->
+A planner call turns the question into entities, keywords and predicates. Retrieval merges exact entity lookups (SQL), BM25 and vectors (rank fusion), expands to facts of anyone named in the best hits (a guest's allergy), and always adds standing instructions, to-dos, importance, recently closed plans and everything dated in the next 21 days. Results are cut to the token budget (mean ~2.1k, max ~2.9k input tokens; the 4k cap is for planner + answer). The answering call may use only that memory, writes dates naturally, adds relevant caveats (allergy, change, deadline), and must say "I don't have that information" otherwise; abstentions return no evidence. Evidence is the raw message behind each fact actually used. An answer containing a forgotten value is replaced by an abstention.
 
 ## 4. How a fact changes
-<!-- A new fact contradicts an old one: what happens? How do you avoid drifting away from
-     what was actually said when you consolidate? -->
+Nothing is overwritten: an old fact gets `valid_to`, status `superseded`/`retracted`, `superseded_by` and a closing source; history stays queryable. For app objects a new value for a single-valued slot (an event's start time) closes the old one in code. For everything else the model must name the exact fact it ends from a list of RELATED FACTS (keyword + semantic matches, siblings from the same source message, date-bearing facts first), and may close nothing; a cancellation by one message can close a plan stored by another, with a semantic `cancels` link. Closing a fact also closes anything derived from it. Pasted or assistant text can never close anything.
 
 ## 5. What a delete removes
-<!-- The user says "forget X". What goes? What about things you derived from X? -->
+Only the user's own chat can forget, and only if the words really are a forget request (checked in code, not by the model); a restrict request ("don't tell X") becomes a standing instruction instead. The model picks targets among candidates found by FTS, entity match and vectors (ids validated against the candidates); code then removes the facts, their superseded history and dependants, redacts the origin messages (text, raw JSON, turns, including the forget request itself), deletes FTS rows, embeddings, links, tags and orphaned entities, stores only salted hashes of the forgotten values to block any later leak in an answer or an outgoing message, searches every index for residue, merges the FTS index and VACUUMs (deleting rows alone left the word inside FTS segments; a raw-file scan now proves it is gone), and leaves a content-free tombstone.
 
 ## 6. The agent
-<!-- How /act decides which tools to call, and what stops it acting on something that was
-     cancelled, deleted or never confirmed. -->
+`/act` loads only the needed tool schemas, gives the model a memory brief that starts with UPCOMING COMMITMENTS (including things the calendar does not know, like a flight), and runs a bounded tool loop. Prompt rules: look first, update instead of duplicating, decline rather than cancel, resolve similar names with memory, never ask questions. Code enforces what must not depend on the model: no text containing forgotten information can be sent, a standing instruction such as "never message X after 9 pm" blocks an immediate send and pushes the model to schedule it, and a reply claiming an action without a successful write is challenged and then corrected.
 
 ## 7. Cost
-<!-- LLM calls per message and per answer, and what you did to keep them down. -->
+Messages: 0 model calls for structured events, 1 for chats and event text (+1 for a forget request), about 2.5 s each. Questions: 2 calls. Jobs: at most 11 calls and about 56k input tokens, with a nudge to stop reading and act. Temperature 0 and reasoning off everywhere.
 
 ## 8. Tools I coded with
-<!-- Assistants and models used (e.g. Claude Code / claude-sonnet-5-5, Codex / deepseek-v4.1-flash).
-     Your raw sessions go in prompt_history/. -->
+Claude Code with Claude Sonnet 5.5 (`claude-sonnet-5-5`) for all code; runtime model `deepseek/deepseek-v4.1-flash` through the gateway; embeddings `BAAI/bge-small-en-v1.5` (ONNX, fastembed, baked into the image at build time). Sessions are in `prompt_history/`.
 
 ## 9. With another day
-<!-- What you would fix first, and what you know is weak. -->
+Supersession is the weak spot: the same real-world thing can be stored under two subjects (a deadline under "user" and under the project), so an update reaches one copy and an old value survives in roughly 15% of update cases; I would anchor facts to canonical thing-entities and add a consolidation pass. A plan can be over-closed by an unrelated cancellation. Retrieval precision is only ~10% (27 lines sent, ~3 needed): fine on a small history, wasteful on a large one. Derived facts are mostly computed at read time, so the dependency table is barely exercised. Everything was tuned and measured on one practice persona; extraction results move by about +/-10 points between runs.

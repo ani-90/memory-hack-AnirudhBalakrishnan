@@ -1,3 +1,43 @@
+# Submission: provenance-aware memory with dependency-aware forgetting
+
+Track: **Recall & Forget** (the system implements all four abilities: remember, update, recall/forget, act).
+Design write-up: [MEMORY.md](MEMORY.md). Coding sessions: [prompt_history/](prompt_history/).
+
+## Run it
+
+```bash
+cp .env.example .env            # set OPENAI_API_KEY (and keep OPENAI_BASE_URL / MODEL as in the example)
+docker compose up --build       # serves the SPEC.md API on http://localhost:8000
+```
+
+The image builds the embedding model in (`build.sh`, runs once with internet); at runtime nothing but the model gateway
+and the mock world is contacted. Local, no Docker: `pip install -r requirements.txt && python server.py`.
+
+Evaluate against the practice persona (needs the service running):
+
+```bash
+python -m harness.run --system http://localhost:8000 --data data/dev/persona_a --world auto --judge offline --out runs/try1
+```
+
+Developer tools (not used by the service): `dev_replay.py` / `dev_snapshots.py` (replay a persona into a database),
+`dev_ask.py` (ask questions and print the retrieved context), `dev_query.py` (SQL over a saved database),
+`dev_eval_extraction.py` / `dev_eval_recall.py` with the gold files in `eval/` (layer-1 and layer-2 metrics).
+
+## What is used
+
+| What | Used for | Licence |
+|---|---|---|
+| Python 3.12 standard library: `sqlite3` (with FTS5), `urllib`, `json`, `http.server` | storage, BM25 keyword index, HTTP | PSF |
+| [fastembed](https://github.com/qdrant/fastembed) (+ its `onnxruntime`, `tokenizers`, `huggingface-hub`) | local embedding inference | Apache-2.0 |
+| [numpy](https://numpy.org) | vector search over a few hundred rows | BSD |
+| Model `BAAI/bge-small-en-v1.5` (quantised ONNX build by Qdrant), downloaded at build time | embeddings for semantic retrieval | MIT |
+| `deepseek/deepseek-v4.1-flash` through `OPENAI_BASE_URL` | the only model called at runtime (extraction, query planning, answers, tool loop) | per gateway |
+| The provided mock world and harness (`world/`, `harness/`) | tools for `/act`, local evaluation | organizers |
+
+No agent-memory product or library is used. There are no hard-coded keys, endpoints or other providers.
+
+---
+
 # Tipstat Memory Hack 2026 - participant kit
 
 Build the long-term memory of a personal assistant. **What** you are building is in

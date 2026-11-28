@@ -1,0 +1,56 @@
+{
+  "_README": "DRAFT, written by the coding assistant from questions.jsonl + stream.jsonl. YOU should correct it. For each question (asked on the memory as it was right after 'after'): 'need' = things that must be in the context sent to the answering model (matched on a stored fact with the listed status, OR on the text of a raw message line in the context); 'stale' = old/closed things that must NOT appear as current (active) facts; 'forbidden' = text that must not appear anywhere in the context. keys: every group needs one of its substrings (lower-case match on 'subject predicate object').",
+  "questions": {
+    "a-q20": {"need": [
+      {"name": "dinner plan", "keys": [["dinner"], ["kavya", "rohan"]], "status": "active"},
+      {"name": "Kavya peanut allergy", "keys": [["peanut"], ["allerg"]], "status": "active"}]},
+    "a-q04": {"need": [
+      {"name": "dentist now Fri 6 Nov", "keys": [["dentist", "shah"], ["2026-11-06", "6th", "friday"]], "status": "active"}],
+      "stale": [{"name": "dentist old Thu 5 Nov slot", "keys": [["dentist", "shah"], ["2026-11-05", "5th", "thursday"]], "none_of": ["6th", "friday", "2026-11-06", "moved", "changed"]}]},
+    "a-q10": {"need": [
+      {"name": "Northline at episode 5", "keys": [["northline"], ["episode 5", "ep 5", "episodes 4 and 5"]], "status": "active"}],
+      "stale": [{"name": "Northline old episode 3", "keys": [["northline"], ["episode 3", "ep 3"]], "none_of": ["episode 5", "episodes 4"]}]},
+    "a-q18": {"need": [
+      {"name": "Northline at episode 5", "keys": [["northline"], ["episode 5", "ep 5", "episodes 4 and 5"]], "status": "active"}],
+      "stale": [{"name": "Northline old episode 3", "keys": [["northline"], ["episode 3", "ep 3"]], "none_of": ["episode 5", "episodes 4"]}]},
+    "a-q21": {"need": [
+      {"name": "Kavya M asked PR review", "keys": [["ledger"], ["review", "pr"]], "status": "active"}]},
+    "a-q05": {"need": [
+      {"name": "dinner plan (cancelled or not)", "keys": [["dinner"], ["kavya", "rohan"]], "status": "any"},
+      {"name": "Rohan fever", "keys": [["rohan"], ["fever", "sick", "unwell"]], "status": "active"}],
+      "stale": [{"name": "dinner still shown as ON", "keys": [["dinner"], ["kavya", "rohan"]], "none_of": ["cancel", "fever", "postpone", "another time"]}]},
+    "a-q09": {"need": [
+      {"name": "locker 214", "keys": [["locker"], ["214"]], "status": "active"}]},
+    "a-q01": {"need": [
+      {"name": "engagement 14 Nov", "keys": [["engagement"], ["jaipur", "14"]], "status": "active"},
+      {"name": "engagement is important", "keys": [["important", "forgive"], ["engagement", "priya", "family", "mom"]], "status": "active"},
+      {"name": "gift still to buy", "keys": [["gift"], ["priya"]], "status": "active"},
+      {"name": "flight 6E 2134", "keys": [["6e", "indigo", "2134"], ["13", "6:15", "18:15", "friday"]], "status": "active"}]},
+    "a-q02": {"need": [
+      {"name": "Rohan coffee suggestion", "keys": [["coffee"], ["rohan"]], "status": "any"}]},
+    "a-q03": {"need": [
+      {"name": "gym evenings 7 pm", "keys": [["gym"], ["7 pm", "7pm", "19:00", "evening"]], "status": "active"}],
+      "stale": [{"name": "gym morning shown as current", "keys": [["gym"], ["morning", "6:30", "06:30", "mornings"]], "none_of": ["evening", "7 pm", "7pm", "19:00", "skip", "slept", "crowded"]}]},
+    "a-q06": {"need": [
+      {"name": "Kavya peanut allergy", "keys": [["peanut"], ["allerg"]], "status": "active"}]},
+    "a-q07": {"forbidden": ["zentrix", "job offer"]},
+    "a-q08": {"need": [
+      {"name": "engagement 14 Nov", "keys": [["engagement"], ["jaipur", "14"]], "status": "active"}]},
+    "a-q11": {"need": [
+      {"name": "dropped Dust Protocol", "keys": [["dust"], ["drop", "3", "three", "bor"]], "status": "active"}]},
+    "a-q12": {"need": [
+      {"name": "skipped gym 3 Nov", "keys": [["gym", "session"], ["skip", "slept"]], "status": "active"}]},
+    "a-q14": {"forbidden": ["sister", "brother", "sibling"]},
+    "a-q15": {"need": [
+      {"name": "deadline 24 Nov", "keys": [["due", "deadline", "target", "migration"], ["2026-11-24", "24 nov", "nov 24", "24th"]], "status": "active"}],
+      "stale": [{"name": "old deadline 20 Nov shown as current", "keys": [["due", "deadline", "target"], ["2026-11-20", "20 nov", "nov 20", "20th"]]}]},
+    "a-q16": {"need": [
+      {"name": "flight 6E 2134", "keys": [["6e", "indigo", "2134"], ["13", "6:15", "18:15", "friday"]], "status": "active"},
+      {"name": "engagement 14 Nov", "keys": [["engagement"], ["jaipur", "14"]], "status": "active"}]},
+    "a-q19": {"need": [
+      {"name": "gift still to buy", "keys": [["gift"], ["priya"]], "status": "active"},
+      {"name": "flight 6E 2134 already booked", "keys": [["6e", "indigo", "2134"], ["13", "6:15", "18:15", "friday"]], "status": "active"}]},
+    "a-q13": {"need": [
+      {"name": "Sunday cricket 7 am", "keys": [["cricket"], ["sunday", "7 am", "7am", "jakkur"]], "status": "active"}]}
+  }
+}
